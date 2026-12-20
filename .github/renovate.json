@@ -1,0 +1,12 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>chainringlabs/renovate-config"],
+  "packageRules": [
+    {
+      "description": "Runner labels are chosen by hand.",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["github-runner"],
+      "enabled": false
+    }
+  ]
+}

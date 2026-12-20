@@ -1,0 +1,37 @@
+# Example deployment. Copy it, set the volume path, and put the backup
+# password in ./secrets/timemachine_password (one line, no trailing newline):
+#
+#   mkdir -p secrets && printf '%s' 'your-password' > secrets/timemachine_password
+#   chmod 600 secrets/timemachine_password
+services:
+  timemachine:
+    # Pin a digest for a real deployment: ...timemachine:latest@sha256:<digest>
+    image: ghcr.io/chainringlabs/timemachine:latest
+    container_name: timemachine
+    restart: unless-stopped
+    # Host networking: Macs find the share through mDNS broadcasts, which do
+    # not cross Docker's bridge network. Samba listens on the host's port 445.
+    network_mode: host
+    environment:
+      TM_USERNAME: timemachine
+      PASSWORD_FILE: /run/secrets/timemachine_password
+      TM_UID: "1000"
+      TM_GID: "1000"
+      SHARE_NAME: TimeMachine
+      # Upper limit Time Machine may use, in MiB. 0 means the whole volume.
+      VOLUME_SIZE_LIMIT: "0"
+    secrets:
+      - timemachine_password
+    volumes:
+      # Must support extended attributes (ext4, xfs, btrfs, zfs).
+      - /path/to/backup/disk:/opt/timemachine
+    tmpfs:
+      - /run/samba
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+
+secrets:
+  timemachine_password:
+    file: ./secrets/timemachine_password
