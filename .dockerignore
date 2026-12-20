@@ -1,0 +1,3 @@
+# Only src/ is needed in the build context. This also keeps .git/ out.
+*
+!src

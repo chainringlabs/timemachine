@@ -1,0 +1,14 @@
+name: GHCR retention
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+
+permissions: {}
+
+jobs:
+  prune:
+    permissions:
+      packages: write
+    uses: chainringlabs/ci/.github/workflows/ghcr-retention.yml@af9c82e6ca316258ef6f23904e940f1c1afb8169 # v2.6.0

@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  # Weekly rebuild of main. The Dockerfile installs Samba from Alpine packages
+  # without version pins, so a rebuild is what brings in Samba security fixes
+  # between base image updates. It also catches breakage that no PR caused.
+  schedule:
+    - cron: "23 7 * * 2"
+  workflow_dispatch:
+
+# Nothing by default; each job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # actionlint and zizmor over this repository's workflows. Reports as
+  # `Workflow lint / Workflows`.
+  workflow-lint:
+    name: Workflow lint
+    permissions:
+      contents: read
+    uses: chainringlabs/ci/.github/workflows/workflow-lint.yml@af9c82e6ca316258ef6f23904e940f1c1afb8169 # v2.6.0
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint image Dockerfile
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: Dockerfile
+
+      - name: Lint test client Dockerfile
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: tests/client/Dockerfile
+
+      - name: Lint shell scripts
+        run: >-
+          shellcheck
+          tests/e2e.sh
+          src/entrypoint.sh
+          src/s6/avahi/run
+          src/s6/dbus/run
+          src/s6/nmbd/run
+          src/s6/smbd/run
+          src/s6/.s6-svscan/crash
+          src/s6/.s6-svscan/finish
+
+  e2e:
+    name: End-to-end
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build --tag timemachine:ci .
+
+      - name: Log in over SMB and write to the share
+        run: tests/e2e.sh timemachine:ci
+
+  # Pull requests: builds only (`image / Build`). Pushes to main, version tags
+  # and the weekly run: builds, pushes to ghcr.io/chainringlabs/timemachine,
+  # signs and attests (`image / Publish`). A manual run from any other branch
+  # stops before this job, so nothing unreviewed is published or signed.
+  image:
+    needs: [workflow-lint, lint, e2e]
+    if: >-
+      github.event_name == 'pull_request'
+      || github.ref == 'refs/heads/main'
+      || startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    uses: chainringlabs/ci/.github/workflows/docker-publish.yml@af9c82e6ca316258ef6f23904e940f1c1afb8169 # v2.6.0
